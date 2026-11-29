@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\ReadingListController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -77,4 +78,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
     Route::apiResource('books', BookController::class);
+    Route::post('/reading-list', [ReadingListController::class, 'store']);
 });
