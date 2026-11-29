@@ -8,9 +8,38 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class ReadingListController extends Controller
 {
+    /**
+     * Ambil daftar bacaan pribadi pengguna yang sedang login.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $items = ReadingList::with('book:id,title,author,year')
+            ->where('user_id', $request->user()->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (ReadingList $item) => [
+                'id'         => $item->id,
+                'book_id'    => $item->book_id,
+                'note'       => $item->note,
+                'created_at' => $item->created_at,
+                'book'       => $item->book ? [
+                    'id'     => $item->book->id,
+                    'title'  => $item->book->title,
+                    'author' => $item->book->author,
+                    'year'   => $item->book->year,
+                ] : null,
+            ]);
+
+        return response()->json([
+            'data' => $items,
+        ], 200);
+    }
+
     /**
      * Tambahkan buku ke daftar bacaan pribadi pengguna yang sedang login.
      */
@@ -87,5 +116,25 @@ class ReadingListController extends Controller
                 ],
             ], 422);
         }
+    }
+
+    /**
+     * Hapus item dari daftar bacaan pribadi milik pengguna yang sedang login.
+     */
+    public function destroy(Request $request, string $id): JsonResponse|Response
+    {
+        $item = ReadingList::where('user_id', $request->user()->id)
+            ->where('id', $id)
+            ->first();
+
+        if (! $item) {
+            return response()->json([
+                'message' => 'Item daftar bacaan tidak ditemukan.',
+            ], 404);
+        }
+
+        $item->delete();
+
+        return response()->noContent();
     }
 }
