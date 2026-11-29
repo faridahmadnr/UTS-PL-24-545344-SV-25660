@@ -50,7 +50,7 @@
                 <th>Penulis</th>
                 <th style="width: 100px;">Tahun</th>
                 <th>Deskripsi</th>
-                <th style="width: 140px; text-align: right;">Aksi</th>
+                <th style="width: 240px; text-align: right;">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -62,7 +62,8 @@
                   <span class="badge">{{ book.year }}</span>
                 </td>
                 <td class="text-secondary">{{ book.description || '-' }}</td>
-                <td style="text-align: right;">
+                <td style="text-align: right; white-space: nowrap;">
+                  <button @click="openReadingListModal(book)" class="btn-text">+ Daftar Baca</button>
                   <button @click="openEditModal(book)" class="btn-text">Ubah</button>
                   <button @click="deleteBook(book.id)" class="btn-text text-danger">Hapus</button>
                 </td>
@@ -71,7 +72,97 @@
           </table>
         </div>
       </div>
+
+      <!-- Bagian Daftar Bacaan Pribadi -->
+      <section class="reading-list-section">
+        <div class="page-header" style="margin-top: 2rem;">
+          <div>
+            <h2 class="page-title">Daftar Bacaan</h2>
+            <p class="page-description">Buku yang ingin Anda baca (maksimal 3 buku aktif)</p>
+          </div>
+          <span class="badge" style="font-size: 0.875rem; padding: 0.375rem 0.75rem;">
+            {{ readingList.length }}/3
+          </span>
+        </div>
+
+        <div v-if="readingListError" class="alert alert-error">
+          {{ readingListError }}
+        </div>
+
+        <div class="card">
+          <div v-if="readingListLoading" class="empty-state">
+            Memuat daftar bacaan...
+          </div>
+
+          <div v-else-if="readingList.length === 0" class="empty-state">
+            Daftar bacaan Anda masih kosong. Klik "+ Daftar Baca" pada buku di katalog untuk menambahkan.
+          </div>
+
+          <div v-else class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Judul Buku</th>
+                  <th>Penulis</th>
+                  <th>Catatan</th>
+                  <th style="width: 100px; text-align: right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in readingList" :key="item.id">
+                  <td class="font-medium">{{ item.book?.title || '-' }}</td>
+                  <td>{{ item.book?.author || '-' }}</td>
+                  <td class="text-secondary">{{ item.note || '-' }}</td>
+                  <td style="text-align: right;">
+                    <button @click="removeFromReadingList(item.id)" class="btn-text text-danger">Hapus</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <!-- Modal Tambah ke Daftar Bacaan -->
+    <div v-if="showReadingModal" class="modal-overlay" @click.self="closeReadingModal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 class="modal-title">Tambah ke Daftar Bacaan</h3>
+          <button @click="closeReadingModal" class="btn-close">✕</button>
+        </div>
+
+        <div v-if="readingModalError" class="alert-error" style="margin: 1rem 1.5rem 0 1.5rem; padding: 0.75rem 1rem; border-radius: 6px; font-size: 0.875rem;">
+          {{ readingModalError }}
+        </div>
+
+        <form @submit.prevent="addToReadingList" class="modal-body">
+          <div class="form-group">
+            <label class="form-label">Buku Dipilih</label>
+            <div class="form-input" style="background-color: #f8fafc;">
+              {{ selectedBook?.title }} — {{ selectedBook?.author }}
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Catatan (opsional, maks 255 karakter — {{ readingForm.note.length }}/255)</label>
+            <textarea
+              v-model="readingForm.note"
+              rows="3"
+              class="form-input"
+              placeholder="Contoh: Baca bab 1-3 minggu ini"
+            ></textarea>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" @click="closeReadingModal" class="btn-secondary">Batal</button>
+            <button type="submit" :disabled="readingSubmitting" class="btn-dark">
+              {{ readingSubmitting ? 'Menambahkan...' : 'Tambah ke daftar bacaan' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <!-- Modal Form (Create / Edit) -->
     <div v-if="showModal" class="modal-overlay" @click.self="closeModal">
@@ -144,6 +235,15 @@ const form = ref({
   year: new Date().getFullYear(),
   description: ''
 });
+
+const readingList = ref([]);
+const readingListLoading = ref(false);
+const readingListError = ref('');
+const showReadingModal = ref(false);
+const selectedBook = ref(null);
+const readingForm = ref({ note: '' });
+const readingSubmitting = ref(false);
+const readingModalError = ref('');
 
 const showAlert = (message, type = 'success') => {
   alertMessage.value = message;
@@ -238,8 +338,76 @@ const deleteBook = async (id) => {
     await api.delete(`/books/${id}`);
     showAlert('Buku berhasil dihapus.');
     fetchBooks();
+    fetchReadingList();
   } catch (error) {
     showAlert('Gagal menghapus buku.', 'error');
+  }
+};
+
+const extractValidationError = (error, fallbackMessage) => {
+  const data = error.response?.data;
+  if (error.response?.status === 422 && data) {
+    const errors = data.errors || {};
+    if (errors.book_id?.length) return errors.book_id[0];
+    if (errors.quota?.length) return errors.quota[0];
+    if (errors.note?.length) return errors.note[0];
+    if (data.message) return data.message;
+  }
+  return data?.message || fallbackMessage;
+};
+
+const fetchReadingList = async () => {
+  readingListLoading.value = true;
+  readingListError.value = '';
+  try {
+    const response = await api.get('/reading-list');
+    readingList.value = response.data.data || [];
+  } catch (error) {
+    readingListError.value = 'Gagal memuat daftar bacaan.';
+  } finally {
+    readingListLoading.value = false;
+  }
+};
+
+const openReadingListModal = (book) => {
+  selectedBook.value = book;
+  readingForm.value = { note: '' };
+  readingModalError.value = '';
+  showReadingModal.value = true;
+};
+
+const closeReadingModal = () => {
+  showReadingModal.value = false;
+};
+
+const addToReadingList = async () => {
+  if (!selectedBook.value) return;
+  readingSubmitting.value = true;
+  readingModalError.value = '';
+
+  try {
+    await api.post('/reading-list', {
+      book_id: selectedBook.value.id,
+      note: readingForm.value.note.trim() || null
+    });
+    closeReadingModal();
+    showAlert('Buku berhasil ditambahkan ke daftar bacaan.');
+    await fetchReadingList();
+  } catch (error) {
+    readingModalError.value = extractValidationError(error, 'Gagal menambahkan buku ke daftar bacaan.');
+  } finally {
+    readingSubmitting.value = false;
+  }
+};
+
+const removeFromReadingList = async (id) => {
+  readingListError.value = '';
+  try {
+    await api.delete(`/reading-list/${id}`);
+    showAlert('Buku berhasil dihapus dari daftar bacaan.');
+    await fetchReadingList();
+  } catch (error) {
+    readingListError.value = extractValidationError(error, 'Gagal menghapus item dari daftar bacaan.');
   }
 };
 
@@ -258,6 +426,7 @@ const handleLogout = async () => {
 onMounted(() => {
   fetchUser();
   fetchBooks();
+  fetchReadingList();
 });
 </script>
 
