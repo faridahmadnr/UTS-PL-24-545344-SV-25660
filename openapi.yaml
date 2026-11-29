@@ -1,0 +1,251 @@
+openapi: 3.0.3
+info:
+  title: Katalog Buku API - Fitur Daftar Bacaan Pribadi
+  version: 1.0.0
+  description: Kontrak API untuk fitur Daftar Bacaan Pribadi (reading_lists) dengan batas maksimal 3 buku per pengguna.
+
+servers:
+  - url: http://localhost:8000/api
+    description: Local / Docker Backend Server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    BookSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: Clean Code
+        author:
+          type: string
+          example: Robert C. Martin
+        year:
+          type: integer
+          example: 2008
+
+    ReadingListItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 10
+        book_id:
+          type: integer
+          example: 1
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Baca bab 1-3 minggu ini
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-11-29T13:50:00.000000Z"
+        book:
+          $ref: '#/components/schemas/BookSummary'
+
+    CreateReadingListRequest:
+      type: object
+      required:
+        - book_id
+      properties:
+        book_id:
+          type: integer
+          description: ID buku dari tabel books.
+          example: 1
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Catatan opsional maksimal 255 karakter (255 diterima, 256 ditolak 422).
+          example: Baca bab 1-3 minggu ini
+
+    UnauthorizedError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Unauthenticated.
+
+    NotFoundError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Item daftar bacaan tidak ditemukan.
+
+    ValidationError422:
+      type: object
+      description: Format error validasi standar Laravel (message + errors).
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+paths:
+  /reading-list:
+    get:
+      summary: Ambil daftar bacaan pribadi pengguna yang sedang login
+      description: >
+        Mengembalikan daftar item reading list milik pengguna yang sedang login saja,
+        diurutkan berdasarkan `created_at` menurun (terbaru di atas), lalu `id` menurun.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Daftar bacaan milik pengguna (array kosong jika belum ada item).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReadingListItem'
+              examples:
+                nonEmpty:
+                  summary: Daftar berisi item
+                  value:
+                    data:
+                      - id: 10
+                        book_id: 1
+                        note: Baca bab 1-3 minggu ini
+                        created_at: "2026-11-29T13:50:00.000000Z"
+                        book:
+                          id: 1
+                          title: Clean Code
+                          author: Robert C. Martin
+                          year: 2008
+                empty:
+                  summary: Daftar kosong
+                  value:
+                    data: []
+        '401':
+          description: Tidak terautentikasi (token tidak ada atau tidak valid).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+
+    post:
+      summary: Tambahkan buku ke daftar bacaan pribadi
+      description: >
+        Urutan pengecekan: (1) auth 401 -> (2) validasi input (book_id ada di books,
+        tidak duplikat di daftar user, note <= 255 karakter) -> (3) kuota maksimal 3 buku.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReadingListRequest'
+      responses:
+        '201':
+          description: Buku berhasil ditambahkan ke daftar bacaan.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Buku berhasil ditambahkan ke daftar bacaan.
+                  data:
+                    $ref: '#/components/schemas/ReadingListItem'
+              example:
+                message: Buku berhasil ditambahkan ke daftar bacaan.
+                data:
+                  id: 10
+                  book_id: 1
+                  note: Baca bab 1-3 minggu ini
+                  created_at: "2026-11-29T13:50:00.000000Z"
+                  book:
+                    id: 1
+                    title: Clean Code
+                    author: Robert C. Martin
+                    year: 2008
+        '401':
+          description: Tidak terautentikasi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validasi input gagal atau kuota maksimal 3 buku tercapai.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError422'
+              examples:
+                bookNotFound:
+                  summary: Kasus 1 - book_id tidak ditemukan di tabel books
+                  value:
+                    message: Buku tidak ditemukan di katalog.
+                    errors:
+                      book_id:
+                        - Buku dengan ID tersebut tidak ditemukan.
+                duplicateBook:
+                  summary: Kasus 2 - Buku sudah ada di daftar bacaan pengguna (duplikat)
+                  value:
+                    message: Buku sudah ada di daftar bacaan Anda.
+                    errors:
+                      book_id:
+                        - Buku ini sudah tersimpan di daftar bacaan Anda.
+                noteTooLong:
+                  summary: Kasus 3 - Panjang note melebihi 255 karakter (misal 256)
+                  value:
+                    message: Catatan tidak boleh lebih dari 255 karakter.
+                    errors:
+                      note:
+                        - Panjang catatan maksimal 255 karakter.
+                quotaExceeded:
+                  summary: Kasus 4 - Kuota maksimal 3 buku tercapai (permintaan ke-4)
+                  value:
+                    message: Batas maksimal 3 buku di daftar bacaan telah tercapai.
+                    errors:
+                      quota:
+                        - Anda hanya dapat menyimpan maksimal 3 buku di daftar bacaan.
+
+  /reading-list/{id}:
+    delete:
+      summary: Hapus item dari daftar bacaan pribadi
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID item reading_lists yang akan dihapus.
+      responses:
+        '204':
+          description: Item berhasil dihapus (tanpa body respons).
+        '401':
+          description: Tidak terautentikasi.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: Item tidak ditemukan atau milik pengguna lain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotFoundError'
