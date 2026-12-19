@@ -14,14 +14,17 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Akun Demo Administrator untuk evaluasi dan pengujian login
-        User::firstOrCreate(
-            ['email' => 'admin@kepl.local'],
-            [
-                'name'     => 'Farid Admin',
-                'password' => Hash::make('password123'),
-            ]
-        );
+        // 1. Akun Demo Administrator (hanya di lingkungan local/testing dan wajib via env)
+        $demoPassword = env('DEMO_ADMIN_PASSWORD');
+        if (app()->environment(['local', 'testing']) && ! empty($demoPassword)) {
+            User::firstOrCreate(
+                ['email' => 'admin@kepl.local'],
+                [
+                    'name'     => 'Farid Admin',
+                    'password' => Hash::make($demoPassword),
+                ]
+            );
+        }
 
         // 2. Data Master Buku Awal
         Book::firstOrCreate(

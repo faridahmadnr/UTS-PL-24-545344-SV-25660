@@ -27,9 +27,11 @@ fi
 echo "==> [Entrypoint] Menjalankan migrasi database otomatis (php artisan migrate --force)..."
 php artisan migrate --force
 
-# Jalankan seeding akun demo dan data buku awal
-echo "==> [Entrypoint] Menjalankan seeder akun demo (php artisan db:seed --force)..."
-php artisan db:seed --force
+# Jalankan seeding akun demo dan data buku awal hanya di lingkungan local/testing
+if [ "$APP_ENV" = "local" ] || [ "$APP_ENV" = "testing" ]; then
+    echo "==> [Entrypoint] Menjalankan seeder (php artisan db:seed --force)..."
+    php artisan db:seed --force
+fi
 
 # Jalankan server aplikasi FrankenPHP
 echo "==> [Entrypoint] Memulai server FrankenPHP pada port 8000..."
