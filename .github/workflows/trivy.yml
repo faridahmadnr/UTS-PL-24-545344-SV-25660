@@ -1,0 +1,45 @@
+name: Security Scan (Trivy)
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  schedule:
+    - cron: '0 2 * * 1' # Terjadwal mingguan setiap hari Senin pukul 02:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-scan:
+    name: Vulnerability Scan Backend & Frontend Images
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Backend Docker Image
+        run: docker build -t kepl-backend:scan ./backend
+
+      - name: Build Frontend Docker Image
+        run: docker build -t kepl-frontend:scan ./frontend
+
+      - name: Scan Backend Image with Trivy
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: kepl-backend:scan
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Scan Frontend Image with Trivy
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          image-ref: kepl-frontend:scan
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
