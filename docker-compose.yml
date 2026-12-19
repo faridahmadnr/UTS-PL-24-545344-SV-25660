@@ -3,14 +3,12 @@ services:
   # Service 1: Basis Data (MySQL 8.0)
   # ==========================================
   db:
-    image: mysql:8.0
+    image: mysql:8.0.40
     container_name: kepl_mysql_db
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-db_uts_kepl}
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di .env}
-    ports:
-      - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
     networks:
@@ -50,8 +48,6 @@ services:
       DB_DATABASE: ${DB_DATABASE:-db_uts_kepl}
       DB_USERNAME: ${DB_USERNAME:-root}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi di .env}
-    ports:
-      - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -103,8 +99,6 @@ services:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prom_data:/prometheus
-    ports:
-      - "9090:9090"
     networks:
       - kepl-network
     logging:
@@ -127,7 +121,7 @@ services:
       - grafana_data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
     networks:
@@ -148,8 +142,6 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /sys:/sys:ro
-    ports:
-      - "8080:8080"
     networks:
       - kepl-network
     logging:
@@ -165,8 +157,6 @@ services:
     image: prom/node-exporter:v1.8.1
     container_name: kepl_node_exporter
     restart: unless-stopped
-    ports:
-      - "9100:9100"
     networks:
       - kepl-network
     logging:
