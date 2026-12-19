@@ -24,6 +24,11 @@ RUN npm run build
 # ==========================================
 FROM nginxinc/nginx-unprivileged:1.27.5-alpine AS runner
 
+# Jalankan apk upgrade sebagai root untuk menambal kerentanan OS, lalu kembali ke non-root
+USER root
+RUN apk upgrade --no-cache \
+    && rm -rf /var/cache/apk/*
+
 # Salin hasil build dan konfigurasi dengan kepemilikan nginx
 COPY --chown=nginx:nginx --from=builder /app/dist /usr/share/nginx/html
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
